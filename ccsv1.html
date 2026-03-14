@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Cámaras - Marzo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .status-ok { background-color: #dcfce7; color: #166534; }
+        .status-fail { background-color: #fee2e2; color: #991b1b; }
+        .status-pending { background-color: #f3f4f6; color: #374151; }
+        
+        @media print {
+            .no-print { display: none; }
+            body { background: white; }
+            .container { max-width: 100%; width: 100%; padding: 0; margin: 0; }
+        }
+        
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #e5e7eb; padding: 6px; text-align: center; font-size: 0.8rem; }
+        .obs-input { width: 100%; border: none; background: transparent; font-size: 0.75rem; outline: none; }
+        .obs-input:focus { background: #fffbeb; border-radius: 4px; }
+        
+        /* Sticky column for days */
+        .sticky-col {
+            position: sticky;
+            left: 0;
+            background-color: white;
+            z-index: 10;
+            border-right: 2px solid #cbd5e1 !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen p-4 md:p-8 font-sans">
+
+    <div class="max-w-[1600px] mx-auto bg-white shadow-xl rounded-xl overflow-hidden border border-slate-200">
+        <!-- Header -->
+        <div class="bg-slate-800 text-white p-6 no-print">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold italic">Bitácora de Seguridad</h1>
+                    <p class="text-slate-400 text-sm">Control de Cámaras (1-8) - Marzo 2026</p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="clearStorage()" class="bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all">
+                        Reiniciar Datos
+                    </button>
+                    <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all">
+                        Descargar Excel (CSV)
+                    </button>
+                    <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all">
+                        Imprimir Reporte
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard / Resumen -->
+        <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-4 border-b no-print">
+            <div class="bg-slate-50 p-4 rounded-lg border">
+                <p class="text-xs text-slate-500 uppercase font-bold">Total Revisiones</p>
+                <p id="total-checks" class="text-2xl font-bold text-slate-800">0</p>
+            </div>
+            <div class="bg-green-50 p-4 rounded-lg border border-green-100">
+                <p class="text-xs text-green-600 uppercase font-bold">Operatividad (OK)</p>
+                <p id="ok-percentage" class="text-2xl font-bold text-green-700">0%</p>
+            </div>
+            <div class="bg-red-50 p-4 rounded-lg border border-red-100">
+                <p class="text-xs text-red-600 uppercase font-bold">Alertas Detectadas</p>
+                <p id="fail-count" class="text-2xl font-bold text-red-700">0</p>
+            </div>
+        </div>
+
+        <!-- Tabla de Datos -->
+        <div class="overflow-x-auto p-4">
+            <table id="camera-table">
+                <thead class="bg-slate-100">
+                    <tr>
+                        <th rowspan="2" class="sticky-col bg-slate-100">Día</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 1</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 2</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 3</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 4</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 5</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 6</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 7</th>
+                        <th colspan="3" class="border-x-2 border-slate-300">Cámara 8</th>
+                        <th rowspan="2" class="min-w-[250px]">Observaciones del Día</th>
+                    </tr>
+                    <tr class="text-[0.65rem] uppercase font-bold">
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                        <th class="border-l-2 border-slate-300">D</th><th>N</th><th>V</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body">
+                    <!-- Filas generadas por JS -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Leyenda -->
+        <div class="p-4 bg-slate-50 text-xs text-slate-500 border-t flex flex-wrap gap-4 justify-center">
+            <div class="flex items-center gap-1"><span class="w-3 h-3 bg-white border inline-block"></span> Click para cambiar estado</div>
+            <div class="flex items-center gap-1"><span class="w-3 h-3 bg-green-200 inline-block"></span> OK (Funcionando)</div>
+            <div class="flex items-center gap-1"><span class="w-3 h-3 bg-red-200 inline-block"></span> Falla</div>
+            <div class="flex items-center gap-1"><strong>D:</strong> Día | <strong>N:</strong> Noche | <strong>V:</strong> Descarga Video</div>
+        </div>
+    </div>
+
+    <script>
+        const daysInMonth = 31;
+        const cameraCount = 8;
+        const tableBody = document.getElementById('table-body');
+        const STORAGE_KEY_DATA = 'camera_control_data_marzo';
+        const STORAGE_KEY_OBS = 'camera_control_obs_marzo';
+        
+        let dataState = {};
+        let observations = {};
+
+        // Cargar datos guardados al iniciar
+        function loadSavedData() {
+            const savedData = localStorage.getItem(STORAGE_KEY_DATA);
+            const savedObs = localStorage.getItem(STORAGE_KEY_OBS);
+            if (savedData) dataState = JSON.parse(savedData);
+            if (savedObs) observations = JSON.parse(savedObs);
+        }
+
+        function saveToStorage() {
+            localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(dataState));
+            localStorage.setItem(STORAGE_KEY_OBS, JSON.stringify(observations));
+        }
+
+        function clearStorage() {
+            if (confirm('¿Estás seguro de que deseas borrar todos los datos guardados?')) {
+                localStorage.removeItem(STORAGE_KEY_DATA);
+                localStorage.removeItem(STORAGE_KEY_OBS);
+                location.reload();
+            }
+        }
+
+        function initTable() {
+            loadSavedData();
+            for (let d = 1; d <= daysInMonth; d++) {
+                const row = document.createElement('tr');
+                
+                // Celda del Día (Sticky)
+                const dayCell = document.createElement('td');
+                dayCell.textContent = d;
+                dayCell.className = "font-bold sticky-col shadow-sm";
+                row.appendChild(dayCell);
+
+                // Columnas de Cámaras
+                for (let c = 1; c <= cameraCount; c++) {
+                    ['dia', 'noche', 'video'].forEach((type, index) => {
+                        const cell = document.createElement('td');
+                        const cellId = `d${d}-c${c}-${type}`;
+                        
+                        // Si no existe en el estado cargado, inicializar
+                        if (!dataState[cellId]) dataState[cellId] = 'none';
+                        
+                        cell.id = cellId;
+                        applyCellStyle(cell, dataState[cellId]);
+                        
+                        if (index === 0) cell.classList.add('border-l-2', 'border-slate-300');
+
+                        cell.onclick = () => toggleStatus(cellId);
+                        row.appendChild(cell);
+                    });
+                }
+
+                // Columna de Observaciones
+                const obsCell = document.createElement('td');
+                const obsInput = document.createElement('input');
+                obsInput.type = "text";
+                obsInput.placeholder = "Nota sobre el día " + d + "...";
+                obsInput.className = "obs-input";
+                obsInput.id = `obs-d${d}`;
+                obsInput.value = observations[`d${d}`] || "";
+                obsInput.oninput = (e) => {
+                    observations[`d${d}`] = e.target.value;
+                    saveToStorage();
+                };
+                obsCell.appendChild(obsInput);
+                row.appendChild(obsCell);
+
+                tableBody.appendChild(row);
+            }
+            updateStats();
+        }
+
+        function applyCellStyle(cell, status) {
+            cell.className = "cursor-pointer transition-colors hover:brightness-95 select-none font-bold ";
+            if (status === 'ok') {
+                cell.classList.add('status-ok');
+                cell.innerHTML = "✓";
+            } else if (status === 'fail') {
+                cell.classList.add('status-fail');
+                cell.innerHTML = "✗";
+            } else {
+                cell.classList.add('status-pending');
+                cell.innerHTML = "-";
+            }
+        }
+
+        function toggleStatus(id) {
+            const cell = document.getElementById(id);
+            const current = dataState[id];
+            
+            if (current === 'none') {
+                dataState[id] = 'ok';
+            } else if (current === 'ok') {
+                dataState[id] = 'fail';
+            } else {
+                dataState[id] = 'none';
+            }
+            
+            applyCellStyle(cell, dataState[id]);
+            saveToStorage();
+            updateStats();
+        }
+
+        function updateStats() {
+            const values = Object.values(dataState);
+            const total = values.filter(v => v !== 'none').length;
+            const oks = values.filter(v => v === 'ok').length;
+            const fails = values.filter(v => v === 'fail').length;
+
+            document.getElementById('total-checks').textContent = total;
+            document.getElementById('fail-count').textContent = fails;
+            document.getElementById('ok-percentage').textContent = total > 0 ? Math.round((oks / total) * 100) + "%" : "0%";
+        }
+
+        function exportToCSV() {
+            let csv = "Dia,Camara,Verificacion Dia,Verificacion Noche,Descarga Video,Observaciones\n";
+            for (let d = 1; d <= daysInMonth; d++) {
+                const obs = (observations[`d${d}`] || "").replace(/,/g, ";");
+                for (let c = 1; c <= cameraCount; c++) {
+                    const dia = dataState[`d${d}-c${c}-dia`] === 'ok' ? 'OK' : (dataState[`d${d}-c${c}-dia`] === 'fail' ? 'FALLA' : '-');
+                    const noche = dataState[`d${d}-c${c}-noche`] === 'ok' ? 'OK' : (dataState[`d${d}-c${c}-noche`] === 'fail' ? 'FALLA' : '-');
+                    const video = dataState[`d${d}-c${c}-video`] === 'ok' ? 'OK' : (dataState[`d${d}-c${c}-video`] === 'fail' ? 'FALLA' : '-');
+                    
+                    const obsValue = (c === 1) ? obs : "";
+                    csv += `${d},Cámara ${c},${dia},${noche},${video},${obsValue}\n`;
+                }
+            }
+            
+            const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "control_camaras_marzo.csv");
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        window.onload = initTable;
+    </script>
+</body>
+</html>
